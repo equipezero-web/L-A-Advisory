@@ -1,0 +1,166 @@
+/* Store Royal — fluid phone layout, portrait and landscape.
+   Loaded after storefront rules; scoped to real store interfaces.
+   Never alter business logic, cart, payments, user authentication or prices. */
+@media (max-width: 1023px) {
+  html, body { width:100%; max-width:100%; overflow-x:clip; }
+  #inicio, #loja, #royalCatalogResults, #catalogContainer,
+  #productDetailsModal, #cartModal, #checkoutModal { min-width:0; max-width:100%; }
+  :is(#loja,#productDetailsModal,#checkoutModal,#cartModal,#authModal,#adminDashboardScroller)
+    :is(img,video,canvas,svg) { max-width:100%; }
+  :is(#loja,#productDetailsModal,#checkoutModal,#cartModal,#adminDashboardScroller)
+    :is(h1,h2,h3,h4,p,small,strong,span,label) { overflow-wrap:break-word; }
+  :is(#loja,#productDetailsModal,#checkoutModal,#cartModal,#authModal,#adminDashboardScroller)
+    :is(input,select,textarea) { box-sizing:border-box; max-width:100%; min-width:0; }
+  #royalCatalogResults, #loja #catalogContainer.royal-catalog-grid,
+  #loja #catalogContainer.royal-catalog-grid .royal-catalog-carousel { min-width:0!important; }
+  #adminDashboardScroller { width:100%!important; max-width:100%!important; }
+  #adminDashboardScroller :is(.grid,.flex) > * { min-width:0; }
+  #adminDashboardScroller :is(table,[role="table"]) { max-width:none; }
+  #adminDashboardScroller :is(.overflow-x-auto,[data-horizontal-scroll]) {
+    max-width:100%; overflow-x:auto; -webkit-overflow-scrolling:touch;
+  }
+}
+/* Coarse pointer layouts include large phones in landscape. */
+@media (max-width:767px), (pointer:coarse) and (max-height:550px) and (max-width:1023px) {
+  html { -webkit-text-size-adjust:100%; text-size-adjust:100%; }
+  #loja { box-sizing:border-box; }
+  #loja #royalCatalogResults { width:100%; min-width:0; }
+  #loja #royalCatalogResults #catalogContainer.royal-catalog-grid {
+    width:100%!important; min-width:0!important;
+    gap:clamp(12px,3vw,20px)!important;
+  }
+  #loja #royalCatalogResults #catalogContainer.royal-catalog-grid
+    > .royal-catalog-carousel {
+    box-sizing:border-box!important;
+    padding-right:4px!important;
+    --royal-carousel-gap:9px;
+    --royal-carousel-card-width:calc((100% - 9px) / 2);
+  }
+  #loja #royalCatalogResults #catalogContainer.royal-catalog-grid
+    .royal-catalog-track {
+    touch-action:pan-x pan-y!important;
+    scroll-padding-inline:2px;
+    overscroll-behavior-inline:contain;
+    -webkit-overflow-scrolling:touch;
+  }
+  #loja #royalCatalogResults #catalogContainer.royal-catalog-grid
+    .royal-catalog-track > article.royal-market-card {
+    flex:0 0 var(--royal-carousel-card-width)!important;
+    width:var(--royal-carousel-card-width)!important;
+    min-width:0!important;
+  }
+  #loja #royalCatalogResults #catalogContainer.royal-catalog-grid
+    .royal-catalog-carousel > .royal-carousel-next {
+    width:44px!important; height:44px!important;
+    min-width:44px!important; min-height:44px!important;
+    top:clamp(92px,29vw,158px)!important;
+    right:2px!important;
+  }
+  #loja #royalCatalogResults #catalogContainer.royal-catalog-grid
+    .royal-market-info :is(h3,p,span,strong,small) { overflow-wrap:anywhere; }
+  #loja #royalCatalogSidebar {
+    width:100%; max-width:100%;
+    box-sizing:border-box;
+    overscroll-behavior:contain;
+    -webkit-overflow-scrolling:touch;
+  }
+  #loja #storeAudienceTabs { max-width:100%; overflow-x:auto; scrollbar-width:none; -webkit-overflow-scrolling:touch; }
+  #loja #storeAudienceTabs::-webkit-scrollbar { display:none; }
+  #loja #storeAudienceTabs > * { flex-shrink:0; }
+  #productDetailsModal.royal-product-page,
+  #productDetailsModal.royal-product-page .royal-product-scroll {
+    width:100%!important; max-width:100%!important;
+    overscroll-behavior-y:contain;
+  }
+  #productDetailsModal.royal-product-page .royal-product-container {
+    width:100%!important; max-width:100%!important;
+    padding:14px 12px calc(30px + env(safe-area-inset-bottom, 0px))!important;
+  }
+  #productDetailsModal.royal-product-page .royal-product-main {
+    display:grid!important; grid-template-columns:minmax(0,1fr)!important;
+    gap:16px!important;
+  }
+  #productDetailsModal.royal-product-page :is(.royal-p-gallery,.royal-product-info,.royal-product-details,.royal-p-buybox) {
+    width:100%; max-width:100%; min-width:0;
+  }
+  #productDetailsModal.royal-product-page :is(.royal-payment-grid,.royal-p-variants) {
+    max-width:100%;
+  }
+  #productDetailsModal.royal-product-page :is(button,a,input,select) { touch-action:manipulation; }
+  #cartModal:not(.hidden), #checkoutModal:not(.hidden) {
+    box-sizing:border-box; align-items:flex-start!important;
+    overflow-x:hidden!important; overflow-y:auto!important;
+    padding: max(10px, env(safe-area-inset-top,0px)) 10px max(12px,env(safe-area-inset-bottom,0px))!important;
+    overscroll-behavior:contain;
+  }
+  #cartModal:not(.hidden) > div, #checkoutModal:not(.hidden) > div {
+    box-sizing:border-box; width:100%!important; max-width:100%!important;
+    min-width:0; max-height:none!important; min-height:0;
+    margin:0 auto!important; padding:clamp(15px,4vw,24px)!important;
+    overflow-x:hidden!important; overflow-y:visible!important;
+  }
+  #cartModal:not(.hidden) > div :is(.grid,.flex) > *,
+  #checkoutModal:not(.hidden) > div :is(.grid,.flex) > * { min-width:0; }
+  #cartModal :is(input,select,textarea),#checkoutModal :is(input,select,textarea),
+  #authModal :is(input,select,textarea) { font-size:16px!important; }
+  #cartModal :is(button,a),#checkoutModal :is(button,a) {
+    touch-action:manipulation; min-height:40px;
+  }
+  #authModal { overflow-x:hidden!important; overflow-y:auto!important; }
+  #authModal .royal-auth-grid { min-height:100dvh; min-height:100svh; }
+  #authModal .royal-auth-grid > * { min-width:0; }
+  #adminDashboardScroller {
+    height:calc(100dvh - 12px)!important;
+    max-height:calc(100dvh - 12px)!important;
+    padding:48px 12px calc(20px + env(safe-area-inset-bottom,0px))!important;
+    border-radius:16px!important;
+    overflow-y:auto!important; overflow-x:hidden!important;
+    touch-action:pan-y!important;
+    overscroll-behavior:contain;
+  }
+  #adminDashboardScroller .admin-tab { min-height:42px; touch-action:manipulation; }
+  #adminDashboardScroller :is(button,select,input,textarea) { max-width:100%; }
+  #adminDashboardScroller :is(input,select,textarea) { font-size:16px; }
+  #royalPwaDock { padding-bottom:env(safe-area-inset-bottom,0px); }
+}
+/* Narrow compact handsets, 280–359 CSS pixels. Keep usable cards and header. */
+@media (max-width:359px) {
+  header.royal-glass-header .royal-glass-inner {
+    gap:4px!important; padding:5px 7px!important;
+  }
+  header.royal-glass-header .royal-mobile-brand-name {
+    font-size:clamp(10px,3.7vw,13px)!important;
+    overflow-wrap:anywhere!important; line-height:1.1!important;
+  }
+  header.royal-glass-header .royal-mobile-search-toggle,
+  header.royal-glass-header #mobileUtilityActions,
+  header.royal-glass-header #mobileUtilityActions>button:first-child {
+    width:38px!important; min-width:38px!important;
+    height:42px!important; min-height:42px!important;
+    flex-basis:38px!important;
+  }
+  #loja #royalCatalogResults #catalogContainer.royal-catalog-grid
+    > .royal-catalog-carousel {
+    --royal-carousel-gap:7px;
+    --royal-carousel-card-width:calc((100% - 7px) / 2);
+  }
+  #loja #royalCatalogResults #catalogContainer.royal-catalog-grid
+    .royal-market-info h3 { font-size:11px!important; line-height:1.35!important; }
+  #productDetailsModal.royal-product-page .royal-product-container { padding-inline:9px!important; }
+}
+/* Very narrow screens get one fully readable item rather than two cramped cards. */
+@media (max-width:319px) {
+  #loja #royalCatalogResults #catalogContainer.royal-catalog-grid
+    > .royal-catalog-carousel { --royal-carousel-card-width:100%; }
+}
+/* Accessibility: prevent touch overflow, respect reduced motion and safe areas. */
+@media (prefers-reduced-motion:reduce) {
+  #loja #royalCatalogResults #catalogContainer.royal-catalog-grid .royal-catalog-track {
+    scroll-behavior:auto!important;
+  }
+}
+@supports not (height:100dvh) {
+  @media (max-width:767px) {
+    #adminDashboardScroller { height:calc(100vh - 12px)!important;max-height:calc(100vh - 12px)!important; }
+  }
+}
