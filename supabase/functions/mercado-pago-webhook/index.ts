@@ -99,10 +99,12 @@ function normalizeStatus(value: unknown) {
 
 async function savePayment(admin: ReturnType<typeof createAdminClient>, orderId: string, paymentId: string, status: string, amount: number, currency: string, method: string, providerStatus: unknown, detail: unknown) {
   if (!paymentId) return;
-  const { data: existing, error: existingError } = await admin.from('payments').select('id,status').eq('provider_payment_id', paymentId).maybeSingle();
+  const { data: existing, error: existingError } = await admin.from('payments').select('id,status,paid_at').eq('provider_payment_id', paymentId).maybeSingle();
   if (existingError) throw new Error(`Falha ao consultar pagamento existente: ${existingError.message}`);
   const isReversal = status === 'refunded' || status === 'chargeback';
-  if (existing?.status === 'approved' && status !== 'approved' && !isReversal) return;
+  const existingIsTerminal = existing?.status === 'approved' || existing?.status === 'refunded' || existing?.status === 'chargeback';
+  if (existingIsTerminal && status !== 'approved' && !isReversal) return;
+  if ((existing?.status === 'refunded' || existing?.status === 'chargeback') && status === 'approved') return;
   const row = {
     order_id: orderId,
     provider: 'mercado_pago',
@@ -113,7 +115,7 @@ async function savePayment(admin: ReturnType<typeof createAdminClient>, orderId:
     payment_method: method || 'mercado_pago',
     provider_status: providerStatus ? String(providerStatus) : null,
     provider_status_detail: detail ? String(detail) : null,
-    paid_at: status === 'approved' ? new Date().toISOString() : null,
+    paid_at: status === 'approved' ? (existing?.paid_at || new Date().toISOString()) : (isReversal ? (existing?.paid_at || null) : null),
   };
   const result = existing
     ? await admin.from('payments').update(row).eq('id', existing.id)
@@ -185,7 +187,7 @@ Deno.serve(async (req) => {
           console.error('Pagamento aprovado requer revisão manual: pedido cancelado.', { orderId, paymentId, paymentStatus: order.payment_status, orderStatus: order.status });
           return json({ received: true, ignored: true });
         }
-      } else if (order.payment_status === 'approved' && paymentStatus !== 'refunded' && paymentStatus !== 'chargeback') {
+      } else if (isOrderTerminal(order) && paymentStatus !== 'refunded' && paymentStatus !== 'chargeback') {
         return json({ received: true });
       }
       await savePayment(admin, orderId, paymentId, paymentStatus, Number(paidAmount || 0), paidCurrency, payment?.payment_method?.type || payment?.payment_method?.id || 'mercado_pago', payment.status || mpOrder.status, payment.status_detail || mpOrder.status_detail);
@@ -224,7 +226,7 @@ Deno.serve(async (req) => {
         console.error('Pagamento aprovado requer revisão manual: pedido cancelado.', { orderId, paymentId, paymentStatus: order.payment_status, orderStatus: order.status });
         return json({ received: true, ignored: true });
       }
-    } else if (order.payment_status === 'approved' && paymentStatus !== 'refunded' && paymentStatus !== 'chargeback') {
+    } else if (isOrderTerminal(order) && paymentStatus !== 'refunded' && paymentStatus !== 'chargeback') {
       return json({ received: true });
     }
     await savePayment(admin, orderId, String(payment.id), paymentStatus, paidAmount, paidCurrency, payment.payment_type_id || 'mercado_pago', payment.status, payment.status_detail);
