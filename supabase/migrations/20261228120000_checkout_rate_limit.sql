@@ -10,6 +10,9 @@ create table if not exists public.checkout_request_events (
 create index if not exists checkout_request_events_user_created_idx
   on public.checkout_request_events (user_id, created_at desc);
 
+create index if not exists checkout_request_events_created_at_idx
+  on public.checkout_request_events (created_at);
+
 alter table public.checkout_request_events enable row level security;
 
 revoke all on table public.checkout_request_events from public, anon, authenticated;
