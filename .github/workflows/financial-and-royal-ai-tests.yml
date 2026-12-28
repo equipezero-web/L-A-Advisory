@@ -21,5 +21,7 @@ jobs:
         run: deno check --node-modules-dir=auto supabase/functions/create-order/index.ts supabase/functions/mercado-pago-webhook/index.ts
       - name: Financial flow tests
         run: deno test supabase/functions/tests/financial-flow-test.ts
+      - name: Mercado Pago payment validation tests
+        run: deno test supabase/functions/tests/payment-validation-test.ts
       - name: Royal AI product mutation tests
         run: deno test supabase/functions/tests/product-management-test.ts

@@ -132,6 +132,22 @@ Deno.serve(async (req) => {
     serviceKey
   );
 
+  // Durable per-account limit enforced atomically in Postgres:
+  // maximum 5 checkout attempts per 10 minutes and 20 per 24 hours.
+  const { data: rateAllowed, error: rateLimitError } = await admin.rpc(
+    'consume_checkout_rate_limit',
+    { p_user_id: user.id }
+  );
+
+  if (rateLimitError) {
+    console.error('Falha ao verificar limite do checkout:', rateLimitError.message);
+    return json({ error: 'Checkout temporariamente indisponível. Tente novamente.' }, 503);
+  }
+
+  if (rateAllowed !== true) {
+    return json({ error: 'Limite de tentativas de compra atingido. Aguarde antes de tentar novamente.' }, 429);
+  }
+
   const body = await req.json().catch(() => null);
 
   if (!body || typeof body !== 'object') {

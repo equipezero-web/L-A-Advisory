@@ -1,4 +1,5 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
+import { isOrderTerminal, validateApprovedPayment } from '../_shared/payment-validation.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': 'https://equipezero-web.github.io',
@@ -98,21 +99,28 @@ function normalizeStatus(value: unknown) {
 
 async function savePayment(admin: ReturnType<typeof createAdminClient>, orderId: string, paymentId: string, status: string, amount: number, currency: string, method: string, providerStatus: unknown, detail: unknown) {
   if (!paymentId) return;
-  const { data: existing } = await admin.from('payments').select('id').eq('provider_payment_id', paymentId).maybeSingle();
+  const { data: existing, error: existingError } = await admin.from('payments').select('id,status,paid_at').eq('provider_payment_id', paymentId).maybeSingle();
+  if (existingError) throw new Error(`Falha ao consultar pagamento existente: ${existingError.message}`);
+  const isReversal = status === 'refunded' || status === 'chargeback';
+  const existingIsTerminal = existing?.status === 'approved' || existing?.status === 'refunded' || existing?.status === 'chargeback';
+  if (existingIsTerminal && status !== 'approved' && !isReversal) return;
+  if ((existing?.status === 'refunded' || existing?.status === 'chargeback') && status === 'approved') return;
   const row = {
     order_id: orderId,
     provider: 'mercado_pago',
     provider_payment_id: paymentId,
     status,
     amount: Number.isFinite(amount) ? amount : 0,
-    currency: currency || 'BRL',
+    currency: currency || 'UNKNOWN',
     payment_method: method || 'mercado_pago',
     provider_status: providerStatus ? String(providerStatus) : null,
     provider_status_detail: detail ? String(detail) : null,
-    paid_at: status === 'approved' ? new Date().toISOString() : null,
+    paid_at: status === 'approved' ? (existing?.paid_at || new Date().toISOString()) : (isReversal ? (existing?.paid_at || null) : null),
   };
-  if (existing) await admin.from('payments').update(row).eq('id', existing.id);
-  else await admin.from('payments').insert({ id: crypto.randomUUID(), ...row });
+  const result = existing
+    ? await admin.from('payments').update(row).eq('id', existing.id)
+    : await admin.from('payments').insert({ id: crypto.randomUUID(), ...row });
+  if (result.error) throw new Error(`Falha ao salvar pagamento: ${result.error.message}`);
 }
 
 async function applyOrderStatus(admin: ReturnType<typeof createAdminClient>, orderId: string, paymentStatus: string) {
@@ -123,8 +131,12 @@ async function applyOrderStatus(admin: ReturnType<typeof createAdminClient>, ord
     if (applied === true) await logSaleToSheet(admin, orderId, paidAt);
     return;
   }
-  const status = paymentStatus === 'refunded' ? 'refunded' : (paymentStatus === 'rejected' || paymentStatus === 'cancelled') ? 'cancelled' : 'pending';
-  await admin.from('orders').update({ payment_status: paymentStatus, status }).eq('id', orderId).neq('payment_status', 'approved');
+  const isReversal = paymentStatus === 'refunded' || paymentStatus === 'chargeback';
+  const status = isReversal ? 'refunded' : (paymentStatus === 'rejected' || paymentStatus === 'cancelled') ? 'cancelled' : 'pending';
+  let update = admin.from('orders').update({ payment_status: paymentStatus, status }).eq('id', orderId);
+  if (!isReversal) update = update.neq('payment_status', 'approved');
+  const { error } = await update;
+  if (error) throw new Error(`Falha ao atualizar status do pedido: ${error.message}`);
 }
 
 Deno.serve(async (req) => {
@@ -147,13 +159,43 @@ Deno.serve(async (req) => {
       if (!response.ok || !mpOrder?.id) return json({ received: true });
       const orderId = String(mpOrder.external_reference || '').trim();
       if (!orderId) return json({ received: true });
-      const { data: order } = await admin.from('orders').select('id').eq('id', orderId).maybeSingle();
+      const { data: order } = await admin.from('orders').select('id,total,currency,status,payment_status').eq('id', orderId).maybeSingle();
       if (!order) return json({ received: true });
       const payments = Array.isArray(mpOrder?.transactions?.payments) ? mpOrder.transactions.payments : [];
       const payment = payments[0] || {};
       const paymentStatus = normalizeStatus(mpOrder.status || payment.status);
       const paymentId = String(payment.id || '').trim();
-      await savePayment(admin, orderId, paymentId, paymentStatus, Number(payment.amount || payment.paid_amount || mpOrder.total_paid_amount || mpOrder.total_amount || 0), mpOrder.currency_id || 'BRL', payment?.payment_method?.type || payment?.payment_method?.id || 'mercado_pago', payment.status || mpOrder.status, payment.status_detail || mpOrder.status_detail);
+      const paidAmount = mpOrder.total_paid_amount ?? payment.paid_amount ?? payment.amount;
+      const paidCurrency = mpOrder.currency_id || payment.currency_id || '';
+      if (paymentStatus === 'approved') {
+        const invalidReason = validateApprovedPayment(order, paidAmount, paidCurrency);
+        if (invalidReason) {
+          console.error('Pagamento Mercado Pago não aprovado por divergência:', { orderId, paymentId, reason: invalidReason });
+          return json({ received: true, ignored: true });
+        }
+        if (order.payment_status === 'approved') {
+          await savePayment(admin, orderId, paymentId, paymentStatus, Number(paidAmount || 0), paidCurrency, payment?.payment_method?.type || payment?.payment_method?.id || 'mercado_pago', payment.status || mpOrder.status, payment.status_detail || mpOrder.status_detail);
+          return json({ received: true });
+        }
+        if (order.payment_status === 'refunded' || order.payment_status === 'chargeback' || order.status === 'refunded') {
+          console.error('Notificação de aprovação recebida após estorno/chargeback; requer revisão manual.', { orderId, paymentId, paymentStatus: order.payment_status, orderStatus: order.status });
+          return json({ received: true, ignored: true });
+        }
+        if (isOrderTerminal(order)) {
+          // Keep an audit record of money received for an order that must not be fulfilled.
+          await savePayment(admin, orderId, paymentId, paymentStatus, Number(paidAmount || 0), paidCurrency, payment?.payment_method?.type || payment?.payment_method?.id || 'mercado_pago', payment.status || mpOrder.status, payment.status_detail || mpOrder.status_detail);
+          console.error('Pagamento aprovado requer revisão manual: pedido cancelado.', { orderId, paymentId, paymentStatus: order.payment_status, orderStatus: order.status });
+          return json({ received: true, ignored: true });
+        }
+      } else if (isOrderTerminal(order)) {
+        if (paymentStatus === 'refunded' || paymentStatus === 'chargeback') {
+          await savePayment(admin, orderId, paymentId, paymentStatus, Number(paidAmount || 0), paidCurrency, payment?.payment_method?.type || payment?.payment_method?.id || 'mercado_pago', payment.status || mpOrder.status, payment.status_detail || mpOrder.status_detail);
+          await applyOrderStatus(admin, orderId, paymentStatus);
+          console.error('Estorno/chargeback recebido para pedido já finalizado; estoque e comissão exigem reconciliação manual.', { orderId, paymentId, paymentStatus });
+        }
+        return json({ received: true });
+      }
+      await savePayment(admin, orderId, paymentId, paymentStatus, Number(paidAmount || 0), paidCurrency, payment?.payment_method?.type || payment?.payment_method?.id || 'mercado_pago', payment.status || mpOrder.status, payment.status_detail || mpOrder.status_detail);
       await applyOrderStatus(admin, orderId, paymentStatus);
       return json({ received: true });
     }
@@ -165,10 +207,39 @@ Deno.serve(async (req) => {
     if (!response.ok || !payment?.id) return json({ error: 'Não foi possível verificar o pagamento.' }, 502);
     const orderId = String(payment.external_reference || '').trim();
     if (!orderId) return json({ received: true });
-    const { data: order } = await admin.from('orders').select('id').eq('id', orderId).maybeSingle();
+    const { data: order } = await admin.from('orders').select('id,total,currency,status,payment_status').eq('id', orderId).maybeSingle();
     if (!order) return json({ received: true });
     const paymentStatus = normalizeStatus(payment.status);
-    await savePayment(admin, orderId, String(payment.id), paymentStatus, Number(payment.transaction_amount || 0), payment.currency_id || 'BRL', payment.payment_type_id || 'mercado_pago', payment.status, payment.status_detail);
+    const paidAmount = Number(payment.transaction_amount);
+    const paidCurrency = String(payment.currency_id || '');
+    if (paymentStatus === 'approved') {
+      const invalidReason = validateApprovedPayment(order, paidAmount, paidCurrency);
+      if (invalidReason) {
+        console.error('Pagamento Mercado Pago não aprovado por divergência:', { orderId, paymentId, reason: invalidReason });
+        return json({ received: true, ignored: true });
+      }
+      if (order.payment_status === 'approved') {
+        await savePayment(admin, orderId, String(payment.id), paymentStatus, paidAmount, paidCurrency, payment.payment_type_id || 'mercado_pago', payment.status, payment.status_detail);
+        return json({ received: true });
+      }
+      if (order.payment_status === 'refunded' || order.payment_status === 'chargeback' || order.status === 'refunded') {
+        console.error('Notificação de aprovação recebida após estorno/chargeback; requer revisão manual.', { orderId, paymentId, paymentStatus: order.payment_status, orderStatus: order.status });
+        return json({ received: true, ignored: true });
+      }
+      if (isOrderTerminal(order)) {
+        await savePayment(admin, orderId, String(payment.id), paymentStatus, paidAmount, paidCurrency, payment.payment_type_id || 'mercado_pago', payment.status, payment.status_detail);
+        console.error('Pagamento aprovado requer revisão manual: pedido cancelado.', { orderId, paymentId, paymentStatus: order.payment_status, orderStatus: order.status });
+        return json({ received: true, ignored: true });
+      }
+    } else if (isOrderTerminal(order)) {
+      if (paymentStatus === 'refunded' || paymentStatus === 'chargeback') {
+        await savePayment(admin, orderId, String(payment.id), paymentStatus, paidAmount, paidCurrency, payment.payment_type_id || 'mercado_pago', payment.status, payment.status_detail);
+        await applyOrderStatus(admin, orderId, paymentStatus);
+        console.error('Estorno/chargeback recebido para pedido já finalizado; estoque e comissão exigem reconciliação manual.', { orderId, paymentId, paymentStatus });
+      }
+      return json({ received: true });
+    }
+    await savePayment(admin, orderId, String(payment.id), paymentStatus, paidAmount, paidCurrency, payment.payment_type_id || 'mercado_pago', payment.status, payment.status_detail);
     await applyOrderStatus(admin, orderId, paymentStatus);
     return json({ received: true });
   } catch (error) {
