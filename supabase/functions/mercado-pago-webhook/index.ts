@@ -111,7 +111,7 @@ async function savePayment(admin: ReturnType<typeof createAdminClient>, orderId:
     provider_payment_id: paymentId,
     status,
     amount: Number.isFinite(amount) ? amount : 0,
-    currency: currency || 'BRL',
+    currency: currency || 'UNKNOWN',
     payment_method: method || 'mercado_pago',
     provider_status: providerStatus ? String(providerStatus) : null,
     provider_status_detail: detail ? String(detail) : null,
