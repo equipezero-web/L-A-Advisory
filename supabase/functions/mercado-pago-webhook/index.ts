@@ -165,7 +165,7 @@ Deno.serve(async (req) => {
       const payment = payments[0] || {};
       const paymentStatus = normalizeStatus(mpOrder.status || payment.status);
       const paymentId = String(payment.id || '').trim();
-      const paidAmount = mpOrder.total_paid_amount ?? payment.amount ?? payment.paid_amount;
+      const paidAmount = mpOrder.total_paid_amount ?? payment.paid_amount ?? payment.amount;
       const paidCurrency = mpOrder.currency_id || payment.currency_id || '';
       if (paymentStatus === 'approved') {
         const invalidReason = validateApprovedPayment(order, paidAmount, paidCurrency);
