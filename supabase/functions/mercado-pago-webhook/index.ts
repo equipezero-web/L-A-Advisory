@@ -1,4 +1,5 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
+import { isOrderTerminal, validateApprovedPayment } from '../_shared/payment-validation.ts';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': 'https://equipezero-web.github.io',
@@ -86,36 +87,6 @@ async function logSaleToSheet(admin: ReturnType<typeof createAdminClient>, order
   } catch (error) {
     console.error('Falha ao registrar venda na planilha:', error instanceof Error ? error.message : error);
   }
-}
-
-function toCents(value: unknown): number | null {
-  const amount = Number(value);
-  if (!Number.isFinite(amount) || amount < 0) return null;
-  return Math.round((amount + Number.EPSILON) * 100);
-}
-
-function validateApprovedPayment(order: any, amount: unknown, currency: unknown): string | null {
-  const expectedCents = toCents(order?.total);
-  const paidCents = toCents(amount);
-  const expectedCurrency = String(order?.currency || '').trim().toUpperCase();
-  const paidCurrency = String(currency || '').trim().toUpperCase();
-
-  if (!expectedCurrency || expectedCurrency !== 'BRL') return 'Moeda do pedido não é BRL.';
-  if (!paidCurrency || paidCurrency !== expectedCurrency) return 'Moeda do pagamento não corresponde ao pedido.';
-  if (expectedCents === null || expectedCents <= 0) return 'Total do pedido inválido.';
-  if (paidCents === null || paidCents !== expectedCents) return 'Valor pago não corresponde ao total do pedido.';
-  return null;
-}
-
-function isOrderTerminal(order: any): boolean {
-  const paymentStatus = String(order?.payment_status || '').toLowerCase();
-  const orderStatus = String(order?.status || '').toLowerCase();
-  return paymentStatus === 'approved' ||
-    paymentStatus === 'refunded' ||
-    paymentStatus === 'chargeback' ||
-    paymentStatus === 'cancelled' ||
-    orderStatus === 'cancelled' ||
-    orderStatus === 'refunded';
 }
 
 function normalizeStatus(value: unknown) {
