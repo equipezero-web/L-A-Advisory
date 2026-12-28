@@ -88,6 +88,36 @@ async function logSaleToSheet(admin: ReturnType<typeof createAdminClient>, order
   }
 }
 
+function toCents(value: unknown): number | null {
+  const amount = Number(value);
+  if (!Number.isFinite(amount) || amount < 0) return null;
+  return Math.round((amount + Number.EPSILON) * 100);
+}
+
+function validateApprovedPayment(order: any, amount: unknown, currency: unknown): string | null {
+  const expectedCents = toCents(order?.total);
+  const paidCents = toCents(amount);
+  const expectedCurrency = String(order?.currency || '').trim().toUpperCase();
+  const paidCurrency = String(currency || '').trim().toUpperCase();
+
+  if (!expectedCurrency || expectedCurrency !== 'BRL') return 'Moeda do pedido não é BRL.';
+  if (!paidCurrency || paidCurrency !== expectedCurrency) return 'Moeda do pagamento não corresponde ao pedido.';
+  if (expectedCents === null || expectedCents <= 0) return 'Total do pedido inválido.';
+  if (paidCents === null || paidCents !== expectedCents) return 'Valor pago não corresponde ao total do pedido.';
+  return null;
+}
+
+function isOrderTerminal(order: any): boolean {
+  const paymentStatus = String(order?.payment_status || '').toLowerCase();
+  const orderStatus = String(order?.status || '').toLowerCase();
+  return paymentStatus === 'approved' ||
+    paymentStatus === 'refunded' ||
+    paymentStatus === 'chargeback' ||
+    paymentStatus === 'cancelled' ||
+    orderStatus === 'cancelled' ||
+    orderStatus === 'refunded';
+}
+
 function normalizeStatus(value: unknown) {
   const map: Record<string, string> = {
     processed: 'approved', approved: 'approved', pending: 'pending', in_process: 'pending', action_required: 'pending',
@@ -98,7 +128,9 @@ function normalizeStatus(value: unknown) {
 
 async function savePayment(admin: ReturnType<typeof createAdminClient>, orderId: string, paymentId: string, status: string, amount: number, currency: string, method: string, providerStatus: unknown, detail: unknown) {
   if (!paymentId) return;
-  const { data: existing } = await admin.from('payments').select('id').eq('provider_payment_id', paymentId).maybeSingle();
+  const { data: existing, error: existingError } = await admin.from('payments').select('id,status').eq('provider_payment_id', paymentId).maybeSingle();
+  if (existingError) throw new Error(`Falha ao consultar pagamento existente: ${existingError.message}`);
+  if (existing?.status === 'approved' && status !== 'approved') return;
   const row = {
     order_id: orderId,
     provider: 'mercado_pago',
@@ -111,8 +143,10 @@ async function savePayment(admin: ReturnType<typeof createAdminClient>, orderId:
     provider_status_detail: detail ? String(detail) : null,
     paid_at: status === 'approved' ? new Date().toISOString() : null,
   };
-  if (existing) await admin.from('payments').update(row).eq('id', existing.id);
-  else await admin.from('payments').insert({ id: crypto.randomUUID(), ...row });
+  const result = existing
+    ? await admin.from('payments').update(row).eq('id', existing.id)
+    : await admin.from('payments').insert({ id: crypto.randomUUID(), ...row });
+  if (result.error) throw new Error(`Falha ao salvar pagamento: ${result.error.message}`);
 }
 
 async function applyOrderStatus(admin: ReturnType<typeof createAdminClient>, orderId: string, paymentStatus: string) {
@@ -147,13 +181,28 @@ Deno.serve(async (req) => {
       if (!response.ok || !mpOrder?.id) return json({ received: true });
       const orderId = String(mpOrder.external_reference || '').trim();
       if (!orderId) return json({ received: true });
-      const { data: order } = await admin.from('orders').select('id').eq('id', orderId).maybeSingle();
+      const { data: order } = await admin.from('orders').select('id,total,currency,status,payment_status').eq('id', orderId).maybeSingle();
       if (!order) return json({ received: true });
       const payments = Array.isArray(mpOrder?.transactions?.payments) ? mpOrder.transactions.payments : [];
       const payment = payments[0] || {};
       const paymentStatus = normalizeStatus(mpOrder.status || payment.status);
       const paymentId = String(payment.id || '').trim();
-      await savePayment(admin, orderId, paymentId, paymentStatus, Number(payment.amount || payment.paid_amount || mpOrder.total_paid_amount || mpOrder.total_amount || 0), mpOrder.currency_id || 'BRL', payment?.payment_method?.type || payment?.payment_method?.id || 'mercado_pago', payment.status || mpOrder.status, payment.status_detail || mpOrder.status_detail);
+      const paidAmount = mpOrder.total_paid_amount ?? payment.amount ?? payment.paid_amount;
+      const paidCurrency = mpOrder.currency_id || payment.currency_id || '';
+      if (paymentStatus === 'approved') {
+        const invalidReason = validateApprovedPayment(order, paidAmount, paidCurrency);
+        if (invalidReason) {
+          console.error('Pagamento Mercado Pago não aprovado por divergência:', { orderId, paymentId, reason: invalidReason });
+          return json({ received: true, ignored: true });
+        }
+        if (isOrderTerminal(order)) {
+          console.error('Pagamento aprovado ignorado para pedido em estado terminal:', { orderId, paymentId, paymentStatus: order.payment_status, orderStatus: order.status });
+          return json({ received: true, ignored: true });
+        }
+      } else if (order.payment_status === 'approved') {
+        return json({ received: true });
+      }
+      await savePayment(admin, orderId, paymentId, paymentStatus, Number(paidAmount || 0), paidCurrency, payment?.payment_method?.type || payment?.payment_method?.id || 'mercado_pago', payment.status || mpOrder.status, payment.status_detail || mpOrder.status_detail);
       await applyOrderStatus(admin, orderId, paymentStatus);
       return json({ received: true });
     }
@@ -165,10 +214,25 @@ Deno.serve(async (req) => {
     if (!response.ok || !payment?.id) return json({ error: 'Não foi possível verificar o pagamento.' }, 502);
     const orderId = String(payment.external_reference || '').trim();
     if (!orderId) return json({ received: true });
-    const { data: order } = await admin.from('orders').select('id').eq('id', orderId).maybeSingle();
+    const { data: order } = await admin.from('orders').select('id,total,currency,status,payment_status').eq('id', orderId).maybeSingle();
     if (!order) return json({ received: true });
     const paymentStatus = normalizeStatus(payment.status);
-    await savePayment(admin, orderId, String(payment.id), paymentStatus, Number(payment.transaction_amount || 0), payment.currency_id || 'BRL', payment.payment_type_id || 'mercado_pago', payment.status, payment.status_detail);
+    const paidAmount = Number(payment.transaction_amount);
+    const paidCurrency = String(payment.currency_id || '');
+    if (paymentStatus === 'approved') {
+      const invalidReason = validateApprovedPayment(order, paidAmount, paidCurrency);
+      if (invalidReason) {
+        console.error('Pagamento Mercado Pago não aprovado por divergência:', { orderId, paymentId, reason: invalidReason });
+        return json({ received: true, ignored: true });
+      }
+      if (isOrderTerminal(order)) {
+        console.error('Pagamento aprovado ignorado para pedido em estado terminal:', { orderId, paymentId, paymentStatus: order.payment_status, orderStatus: order.status });
+        return json({ received: true, ignored: true });
+      }
+    } else if (order.payment_status === 'approved') {
+      return json({ received: true });
+    }
+    await savePayment(admin, orderId, String(payment.id), paymentStatus, paidAmount, paidCurrency, payment.payment_type_id || 'mercado_pago', payment.status, payment.status_detail);
     await applyOrderStatus(admin, orderId, paymentStatus);
     return json({ received: true });
   } catch (error) {
