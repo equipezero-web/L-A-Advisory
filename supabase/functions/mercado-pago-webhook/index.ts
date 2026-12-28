@@ -171,10 +171,18 @@ Deno.serve(async (req) => {
           console.error('Pagamento Mercado Pago não aprovado por divergência:', { orderId, paymentId, reason: invalidReason });
           return json({ received: true, ignored: true });
         }
+        if (order.payment_status === 'approved') {
+          await savePayment(admin, orderId, paymentId, paymentStatus, Number(paidAmount || 0), paidCurrency, payment?.payment_method?.type || payment?.payment_method?.id || 'mercado_pago', payment.status || mpOrder.status, payment.status_detail || mpOrder.status_detail);
+          return json({ received: true });
+        }
+        if (order.payment_status === 'refunded' || order.payment_status === 'chargeback' || order.status === 'refunded') {
+          console.error('Notificação de aprovação recebida após estorno/chargeback; requer revisão manual.', { orderId, paymentId, paymentStatus: order.payment_status, orderStatus: order.status });
+          return json({ received: true, ignored: true });
+        }
         if (isOrderTerminal(order)) {
           // Keep an audit record of money received for an order that must not be fulfilled.
           await savePayment(admin, orderId, paymentId, paymentStatus, Number(paidAmount || 0), paidCurrency, payment?.payment_method?.type || payment?.payment_method?.id || 'mercado_pago', payment.status || mpOrder.status, payment.status_detail || mpOrder.status_detail);
-          console.error('Pagamento aprovado requer revisão manual: pedido em estado terminal.', { orderId, paymentId, paymentStatus: order.payment_status, orderStatus: order.status });
+          console.error('Pagamento aprovado requer revisão manual: pedido cancelado.', { orderId, paymentId, paymentStatus: order.payment_status, orderStatus: order.status });
           return json({ received: true, ignored: true });
         }
       } else if (order.payment_status === 'approved' && paymentStatus !== 'refunded' && paymentStatus !== 'chargeback') {
@@ -203,9 +211,17 @@ Deno.serve(async (req) => {
         console.error('Pagamento Mercado Pago não aprovado por divergência:', { orderId, paymentId, reason: invalidReason });
         return json({ received: true, ignored: true });
       }
+      if (order.payment_status === 'approved') {
+        await savePayment(admin, orderId, String(payment.id), paymentStatus, paidAmount, paidCurrency, payment.payment_type_id || 'mercado_pago', payment.status, payment.status_detail);
+        return json({ received: true });
+      }
+      if (order.payment_status === 'refunded' || order.payment_status === 'chargeback' || order.status === 'refunded') {
+        console.error('Notificação de aprovação recebida após estorno/chargeback; requer revisão manual.', { orderId, paymentId, paymentStatus: order.payment_status, orderStatus: order.status });
+        return json({ received: true, ignored: true });
+      }
       if (isOrderTerminal(order)) {
         await savePayment(admin, orderId, String(payment.id), paymentStatus, paidAmount, paidCurrency, payment.payment_type_id || 'mercado_pago', payment.status, payment.status_detail);
-        console.error('Pagamento aprovado requer revisão manual: pedido em estado terminal.', { orderId, paymentId, paymentStatus: order.payment_status, orderStatus: order.status });
+        console.error('Pagamento aprovado requer revisão manual: pedido cancelado.', { orderId, paymentId, paymentStatus: order.payment_status, orderStatus: order.status });
         return json({ received: true, ignored: true });
       }
     } else if (order.payment_status === 'approved' && paymentStatus !== 'refunded' && paymentStatus !== 'chargeback') {
