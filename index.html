@@ -1547,6 +1547,7 @@
     <link rel="stylesheet" href="./assets/royal-ocean-theme.css?v=20261118" />
     <link rel="stylesheet" href="./assets/royal-ocean-unified.css?v=20261118" />
     <link rel="stylesheet" href="./assets/royal-mobile-polish.css?v=20261118-2" />
+    <link rel="stylesheet" href="./assets/royal-mobile-account-access.css?v=20261231-1" />
     <link rel="stylesheet" href="./assets/store-audience-tabs.css?v=20261119" />
     <link rel="stylesheet" href="./assets/royal-ocean-complete.css?v=20261119" />
 </head>
@@ -1567,7 +1568,9 @@
     <!-- BARRA SUPERIOR ROYAL: ACESSIBILIDADE COMPACTA -->
     <div class="royal-utility-bar">
         <span class="royal-security-note"><i data-lucide="shield-check" class="w-4 h-4 text-amber-400"></i> Ambiente seguro e atendimento personalizado</span>
-        <div class="royal-a11y" role="group" aria-label="Controles de acessibilidade">
+        <details class="royal-a11y-dropdown">
+            <summary aria-label="Abrir opções de acessibilidade"><i data-lucide="accessibility" class="w-4 h-4"></i><span>Acessibilidade</span><i data-lucide="chevron-down" class="w-3.5 h-3.5 royal-a11y-chevron"></i></summary>
+            <div class="royal-a11y" role="group" aria-label="Controles de acessibilidade">
             <span class="royal-a11y-label">Acessibilidade:</span>
             <button
                 type="button"
@@ -1607,7 +1610,8 @@
             >
                 Restaurar
             </button>
-        </div>
+            </div>
+        </details>
     </div>
 
     <!-- CABEÇALHO -->
@@ -1760,6 +1764,10 @@
                             <i data-lucide="handshake" class="w-5 h-5 text-amber-600"></i>
                             <span>Afiliados</span>
                         </a>
+                        <a href="https://www.instagram.com/queromais.ljd?lqvp=MTJxdwBwZjE4aTcxdw==" target="_blank" rel="noopener noreferrer" class="mobile-user-menu-item" aria-label="Seguir a loja no Instagram">
+                            <i data-lucide="instagram" class="w-5 h-5 text-amber-600"></i>
+                            <span>Seguir no Instagram</span>
+                        </a>
                     </div>
                 </div>
 
@@ -1784,6 +1792,10 @@
                             <i data-lucide="package-check" class="w-5 h-5 text-amber-600"></i>
                             <span>Meus pedidos</span>
                         </button>
+                        <a href="https://www.instagram.com/queromais.ljd?lqvp=MTJxdwBwZjE4aTcxdw==" target="_blank" rel="noopener noreferrer" class="mobile-user-menu-item" aria-label="Seguir a loja no Instagram">
+                            <i data-lucide="instagram" class="w-5 h-5 text-amber-600"></i>
+                            <span>Seguir no Instagram</span>
+                        </a>
                         <button type="button" id="mobileAdminMenuButton" onclick="closeMobileMenu(); openAdminDashboard()" class="hidden mobile-user-menu-item">
                             <i data-lucide="shield-check" class="w-5 h-5 text-amber-600"></i>
                             <span>Painel administrativo</span>

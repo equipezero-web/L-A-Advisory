@@ -1,0 +1,76 @@
+/* L&A Royal — acesso mobile e acessibilidade recolhível */
+.royal-utility-bar{position:relative;z-index:80;min-height:42px}
+.royal-a11y-dropdown{position:relative;display:block}
+.royal-a11y-dropdown>summary{
+  list-style:none;display:inline-flex;align-items:center;justify-content:center;gap:8px;
+  min-height:38px;padding:7px 13px;border:1px solid rgba(193,209,222,.35);
+  border-radius:12px;background:rgba(193,209,222,.07);color:#e4eeee;
+  font-size:.78rem;font-weight:700;cursor:pointer;user-select:none
+}
+.royal-a11y-dropdown>summary::-webkit-details-marker{display:none}
+.royal-a11y-dropdown>summary:focus-visible{outline:2px solid #c1d1de;outline-offset:3px}
+.royal-a11y-chevron{transition:transform .2s ease}
+.royal-a11y-dropdown[open] .royal-a11y-chevron{transform:rotate(180deg)}
+.royal-a11y-dropdown .royal-a11y{
+  display:none;position:absolute;top:calc(100% + 8px);right:0;z-index:120;
+  min-width:220px;padding:12px;border:1px solid rgba(193,209,222,.28);
+  border-radius:14px;background:#003737;box-shadow:0 16px 42px rgba(0,0,0,.3);
+  align-items:stretch;justify-content:flex-start;gap:8px
+}
+.royal-a11y-dropdown[open] .royal-a11y{display:flex;flex-direction:column}
+.royal-a11y-dropdown .royal-a11y button{
+  min-height:42px;padding:9px 12px;border:1px solid rgba(193,209,222,.25);
+  border-radius:9px;background:rgba(255,255,255,.04);color:#f5f3f0;
+  text-align:left;font-size:.82rem
+}
+.royal-a11y-dropdown .royal-a11y button:hover{background:rgba(193,209,222,.12);border-color:#b19981}
+.royal-a11y-dropdown .royal-a11y-label{display:none}
+.royal-glass-inner{position:relative}
+@media(max-width:768px){
+  .royal-utility-bar{min-height:42px;padding:5px 10px;gap:8px}
+  .royal-security-note{font-size:0!important;gap:0!important}
+  .royal-security-note svg{width:18px;height:18px}
+  .royal-a11y-dropdown>summary{min-height:36px;padding:6px 10px;font-size:.75rem}
+  .royal-a11y-dropdown .royal-a11y{min-width:230px;right:0}
+  #mobileMenuButton{display:inline-flex!important;align-items:center;justify-content:center}
+  #mobileMenuPanel{
+    display:none;position:absolute!important;top:calc(100% + 9px)!important;
+    right:0!important;left:auto!important;width:min(88vw,380px)!important;
+    max-height:min(72dvh,620px);overflow-y:auto;overscroll-behavior:contain;
+    padding:12px!important;border:1px solid rgba(193,209,222,.28)!important;
+    border-radius:18px!important;background:rgba(0,43,43,.98)!important;
+    box-shadow:0 20px 55px rgba(0,0,0,.34)!important;
+    backdrop-filter:blur(18px)!important;-webkit-backdrop-filter:blur(18px)!important;
+    z-index:150!important
+  }
+  #mobileMenuPanel.open{display:block!important}
+  #mobileGuestMenu:not(.hidden),#mobileLoggedMenu:not(.hidden){display:block!important}
+  #mobileMenuPanel .mobile-user-menu-header{
+    display:flex;align-items:center;gap:12px;padding:12px;margin-bottom:8px;
+    border-bottom:1px solid rgba(193,209,222,.2);color:#fff
+  }
+  #mobileMenuPanel .mobile-user-menu-header p{color:#fff!important}
+  #mobileMenuPanel .mobile-user-menu-header p.text-xs{color:#c1d1de!important}
+  #mobileMenuPanel .mobile-user-menu-body{display:flex;flex-direction:column;gap:6px}
+  #mobileMenuPanel .mobile-user-menu-item.hidden{display:none!important}
+  #mobileMenuPanel .mobile-user-menu-item{
+    display:flex!important;align-items:center;gap:12px;width:100%;min-height:46px;
+    padding:10px 12px;border:1px solid rgba(193,209,222,.17);border-radius:11px;
+    background:rgba(255,255,255,.055);color:#f5f3f0!important;
+    text-decoration:none;font-size:.88rem;font-weight:700;text-align:left
+  }
+  #mobileMenuPanel .mobile-user-menu-item span{color:#f5f3f0!important}
+  #mobileMenuPanel .mobile-user-menu-item:hover,
+  #mobileMenuPanel .mobile-user-menu-item:focus-visible{
+    background:rgba(53,103,92,.55);border-color:#b19981
+  }
+  #mobileMenuPanel .mobile-user-menu-item i{flex:none}
+  #mobileMenuPanel .mobile-user-menu-primary{background:#c1d1de!important;color:#123d3b!important}
+  #mobileMenuPanel .mobile-user-menu-primary span{color:#123d3b!important}
+}
+@media(min-width:769px){
+  #mobileMenuPanel{position:absolute}
+}
+@media(prefers-reduced-motion:reduce){
+  .royal-a11y-chevron{transition:none}
+}
